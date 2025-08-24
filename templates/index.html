@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Fake News Detector</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ cache_bust }}">
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Fake News Detector</h1>
+        
+        <div class="instructions">
+            <strong>💡 How to use:</strong> Paste any news article text below and click "Check Authenticity" to analyze it.
+        </div>
+        
+        <textarea id="newsText" placeholder="Paste news article text here..."></textarea>
+        
+        <div class="button-container">
+            <button onclick="predictNews()" id="predictBtn">🔍 Check Authenticity</button>
+            <button onclick="trainModel()" id="trainBtn">🔄 Train Model</button>
+        </div>
+        
+        <div id="loading" class="loading">
+            <p>⏳ Analyzing text... Please wait.</p>
+        </div>
+        
+        <div id="result" class="result">
+            <h3>📊 Result: <span id="prediction"></span></h3>
+            <p>🎯 Confidence: <span id="confidence"></span></p>
+            
+            <h4>Real Probability:</h4>
+            <div class="probability-bar">
+                <div id="realBar" class="probability-fill real-fill">Real: 0%</div>
+            </div>
+            
+            <h4>Fake Probability:</h4>
+            <div class="probability-bar">
+                <div id="fakeBar" class="probability-fill fake-fill">Fake: 0%</div>
+            </div>
+            
+            <div id="error"></div>
+        </div>
+    </div>
+
+    <script>
+        async function predictNews() {
+            const text = document.getElementById('newsText').value.trim();
+            if (!text) {
+                showError('Please enter some text to analyze');
+                return;
+            }
+
+            showLoading(true);
+            hideResult();
+            hideError();
+
+            // Disable button during request
+            document.getElementById('predictBtn').disabled = true;
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                const result = await response.json();
+                
+                // Re-enable button
+                document.getElementById('predictBtn').disabled = false;
+                showLoading(false);
+
+                if (result.error) {
+                    showError(result.error);
+                    return;
+                }
+
+                displayResult(result);
+
+            } catch (error) {
+                document.getElementById('predictBtn').disabled = false;
+                showLoading(false);
+                showError('Network error: ' + error.message);
+            }
+        }
+
+        async function trainModel() {
+            showLoading(true);
+            hideResult();
+            hideError();
+
+            // Disable button during request
+            document.getElementById('trainBtn').disabled = true;
+
+            try {
+                const response = await fetch('/train', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+
+                const result = await response.json();
+                
+                // Re-enable button
+                document.getElementById('trainBtn').disabled = false;
+                showLoading(false);
+                
+                if (result.message) {
+                    alert('✅ ' + result.message);
+                } else if (result.error) {
+                    alert('❌ ' + result.error);
+                }
+                
+            } catch (error) {
+                document.getElementById('trainBtn').disabled = false;
+                showLoading(false);
+                alert('❌ Training error: ' + error.message);
+            }
+        }
+
+        function displayResult(result) {
+            document.getElementById('prediction').textContent = result.prediction;
+            document.getElementById('confidence').textContent = (result.confidence * 100).toFixed(1) + '%';
+
+            const realPercent = (result.real_probability * 100).toFixed(1);
+            const fakePercent = (result.fake_probability * 100).toFixed(1);
+            
+            document.getElementById('realBar').style.width = realPercent + '%';
+            document.getElementById('realBar').textContent = 'Real: ' + realPercent + '%';
+            
+            document.getElementById('fakeBar').style.width = fakePercent + '%';
+            document.getElementById('fakeBar').textContent = 'Fake: ' + fakePercent + '%';
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.className = 'result ' + (result.prediction === 'REAL' ? 'real' : 'fake');
+            resultDiv.style.display = 'block';
+        }
+
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+
+        function hideResult() {
+            document.getElementById('result').style.display = 'none';
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        // Allow pressing Ctrl+Enter to submit
+        document.getElementById('newsText').addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                predictNews();
+            }
+        });
+
+        // Add event listeners for buttons (better than onclick)
+        document.getElementById('predictBtn').addEventListener('click', predictNews);
+        document.getElementById('trainBtn').addEventListener('click', trainModel);
+    </script>
+</body>
+</html>
